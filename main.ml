@@ -44,30 +44,36 @@ let () =
   (* Création d'un tampon d'analyse lexicale *)
   let buf = Lexing.from_channel f in
 
-  try
-    (* Parsing: la fonction  Parser.prog transforme le tampon lexical en un
-       arbre de syntaxe abstraite si aucune erreur (lexicale ou syntaxique)
-       n'est détectée.
-       La fonction Lexer.token est utilisée par Parser.prog pour obtenir
-       le prochain token. *)
-    let _ = Parser.file Lexer.token buf in
-    close_in f;
 
-    (* On s'arrête ici si on ne veut faire que le parsing *)
-    if !parse_only then
-      exit 0
-    else
-      ()
-  with
-    | Lexer.Lexing_error c ->
-	(* Erreur lexicale. On récupère sa position absolue et
-	   on la convertit en numéro de ligne *)
-	localisation (Lexing.lexeme_start_p buf);
-	eprintf "Erreur lexicale: %s@." c;
-	exit 1
-    | Parser.Error ->
-	(* Erreur syntaxique. On récupère sa position absolue et on la
-	   convertit en numéro de ligne *)
-	localisation (Lexing.lexeme_start_p buf);
-	eprintf "Erreur syntaxique@.";
-	exit 1
+  let program=
+    try
+      (* Parsing: la fonction  Parser.prog transforme le tampon lexical en un
+        arbre de syntaxe abstraite si aucune erreur (lexicale ou syntaxique)
+        n'est détectée.
+        La fonction Lexer.token est utilisée par Parser.prog pour obtenir
+        le prochain token. *)
+      let prog = Parser.file Lexer.token buf in
+      close_in f;
+
+      (* On s'arrête ici si on ne veut faire que le parsing *)
+      if !parse_only then
+        exit 0
+      else
+        prog
+    with
+      | Lexer.Lexing_error c ->
+    (* Erreur lexicale. On récupère sa position absolue et
+      on la convertit en numéro de ligne *)
+    localisation (Lexing.lexeme_start_p buf);
+    eprintf "Erreur lexicale: %s@." c;
+    exit 1
+      | Parser.Error ->
+    (* Erreur syntaxique. On récupère sa position absolue et on la
+      convertit en numéro de ligne *)
+    localisation (Lexing.lexeme_start_p buf);
+    eprintf "Erreur syntaxique@.";
+    exit 1
+
+  in
+  let _=program in
+  exit 0
