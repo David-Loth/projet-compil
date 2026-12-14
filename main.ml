@@ -2,9 +2,11 @@
 
 open Format
 open Lexing
+open Typing
 
 (* Option de compilation, pour s'arrêter à l'issue du parser *)
 let parse_only = ref false
+let type_only = ref false
 
 (* Nom du fichier source *)
 let ifile = ref ""
@@ -13,8 +15,10 @@ let set_file f s = f := s
 
 (* Les options du compilateur que l'on affiche avec --help *)
 let options =
-  ["--parse-only", Arg.Set parse_only,
-   "  Pour ne faire uniquement que la phase d'analyse syntaxique"]
+  [("--parse-only", Arg.Set parse_only, 
+   "  Pour ne faire uniquement que la phase d'analyse syntaxique")]@
+   [("--type-only", Arg.Set type_only, 
+   "  Pour ne faire que la phase d'analyse syntaxique et de typage")]
 
 let usage = "usage: main [option] file.zig"
 
@@ -75,5 +79,9 @@ let () =
     exit 1
 
   in
-  let _=program in
+  if not !parse_only then
+    let _=type_programme program in
   exit 0
+  else
+    exit 0
+
