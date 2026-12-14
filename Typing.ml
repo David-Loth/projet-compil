@@ -33,11 +33,11 @@ tstmt =
 (* définition de procédure *)
 
 type def_type = {
-  public  : bool;
-  name    : string;
-  type_name: string;
-  formals : param list; (* arguments *)
-  typed_body    : stmt_type list; }
+  tpublic  : bool;
+  tname    : string;
+  ttype_name: string;
+  tformals : param list; (* arguments *)
+  ttyped_body    : stmt_type list; }
 
 (* programme *)
 
@@ -55,7 +55,7 @@ type condition_sur_expr = conditions
 type condition_sur_stmt= {mustuse:conditions;mustassign:conditions;in_defer:bool;t_return:typ}
 exception Error of string
 
-let inf t1 t2 = match (t1,t2) with 
+let inf (t1:typ) (t2:typ) : bool = match (t1,t2) with 
     |(Tint(_),Ti64(_))->true
     |(Tint(_),Tu64(_))->true
     |(Tnoreturn,_)->true
@@ -66,38 +66,47 @@ let inf t1 t2 = match (t1,t2) with
     |(Tint(_),Tint(_))->true
     |_->false
 
-let union t1 t2 = if inf t1 t2 then t2 else t1 
+let union (t1:typ) (t2:typ) :typ = if inf t1 t2 then t2 else t1 
 
-let num t1 t2 = (inf Tint(None) t1)&&(inf Tint(None) t1)&&((inf t1 t2)||(inf t2 t1))
+let num (t1:typ) (t2:typ) : bool = (inf (Tint(None)) t1)&&(inf (Tint(None)) t2)&&((inf t1 t2)||(inf t2 t1))
 
-let is_cst t1 =match t1 with 
-    |Tint(Some x)->true
-    |Tu64(Some x)->true
-    |Ti64(Some x)->true
-    |Tbool(Some x)->true
+let is_const (t1:typ) : bool =match t1 with 
+    |Tint(Some _)->true
+    |Tu64(Some _)->true
+    |Ti64(Some _)->true
+    |Tbool(Some _)->true
     |_->false
 
-let value t1=match t1 with
+let value (t1:typ) : int=match t1 with
     |Tint(Some x)->x
     |Tu64(Some x)->x
     |Ti64(Some x)->x
+    |_ ->raise (Error "typage : value, mauvaise raison")
+let value_bool (t1:typ) : bool =match t1 with
     |Tbool(Some x)->x
-
-let put t1 x=match t1 with
-    |Tint(_)->Tint(x)
-    |Tu64(_)->Tu64(x)
-    |Ti64(_)->Ti64(x)
-    |Tbool(_)->Tbool(x)
+        |_ ->raise (Error "typage : value_bool, mauvaise raison")
 
 
-let rec type_expr e env cd=
+let is_bool (t1:typ) : bool=match t1 with
+    |Tbool(_)->true
+    |_->false
+
+let put (x:int) (t1:typ) : typ=match t1 with
+    |Tint(_)->Tint(Some x)
+    |Tu64(_)->Tu64(Some x)
+    |Ti64(_)->Ti64(Some x)
+    |_ ->raise (Error "typage : put, mauvaise raison")
+
+
+let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condition_sur_expr)=
    match e with
     | Econst s 
             -> ({expr=Teconst(s); typ=Tint(Some (int_of_string s))},cd)
     | Ebool x 
             -> ({expr=Tebool(x) ; typ= Tbool(Some x)},cd)
     | Evar id 
-    -> match id with
+    -> (
+        match id with
         |Unnamed 
             -> raise (Error "typage : variable unnamed dans une expression")
         |Named x
@@ -105,11 +114,13 @@ let rec type_expr e env cd=
             | None 
             -> raise (Error "typage : variable non introduite")
             | Some(Type(t)) 
-            -> ({expr=Tevar x;typ=t}, Ntmap.add x false cd)
+            -> ({expr=Tevar id;typ=t}, Ntmap.add x false cd)
             | Some(Tfonction(_))
-            -> raise (Error "typage : variable typée comme une fonction ")
+            -> raise (Error "typage : variable typée comme une fonction ") 
+        )
     | Ebinop(op,e1,e2)->let (te1,cd1)=type_expr e1 env cd in let (te2,cd2)= type_expr e2 env cd1 in
-    match (te1,te2) with
+        ( 
+            match (te1,te2) with
         |(te1,te2) when (op=Add) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
             -> let x= (value te1.typ ) + (value te2.typ) in ({expr=Teconst (string_of_int x);typ=put x (union te1.typ te2.typ) },cd2)
         |(te1,te2) when (op=Mult) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
@@ -118,58 +129,60 @@ let rec type_expr e env cd=
             -> let x= (value te1.typ ) - (value te2.typ) in ({expr=Teconst (string_of_int x);typ=put x (union te1.typ te2.typ) },cd2)
         |(te1,te2) when (op=Add || op=Sub || op=Mult) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=union te1.typ te2.typ },cd2)
-        |(te1,te2) when (op=Add || op=Sub || op=Mult) 
+        |(_,_) when (op=Add || op=Sub || op=Mult) 
             -> raise (Error "typage : opération binaire sur des types non tout deux entiers")
         |(te1,te2) when (op=Lt) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) < (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
+            -> let x= (value te1.typ ) < (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Lte) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) <= (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
+            -> let x= (value te1.typ ) <= (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Gt) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) > (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
+            -> let x= (value te1.typ ) > (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Gte) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) >= (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
+            -> let x= (value te1.typ ) >= (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Lt || op=Lte || op=Gt || op=Gte) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None) },cd2)
-        |(te1,te2) when (op=Lt || op=Lte || op=Gt || op=Gte) 
+        |(_,_) when (op=Lt || op=Lte || op=Gt || op=Gte) 
             -> raise (Error "typage : comparaison sur des types non tout deux entiers")
         |(te1,te2) when (op=Equals) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) = (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
+            -> let x= (value te1.typ ) = (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Notequals)  && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ)
-            -> let x= (value te1.typ ) <> (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
-        |(te1,te2) when (op=Equals) && (inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None)) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) = (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
-        |(te1,te2) when (op=Notequals) && (inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None)) && (is_const te1.typ) && (is_const te2.typ)
-            -> let x= (value te1.typ ) <> (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
-        |(te1,te2) when (op=Equals || op=Notequals) && ((num te1.typ te2.typ) || ((inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None))))
+            -> let x= (value te1.typ ) <> (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+        |(te1,te2) when (op=Equals) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ) 
+            -> let x= (value_bool te1.typ ) = (value_bool te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+        |(te1,te2) when (op=Notequals) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ)
+            -> let x= (value_bool te1.typ ) <> (value_bool te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+        |(te1,te2) when (op=Equals || op=Notequals) && ((num te1.typ te2.typ) || ((is_bool te1.typ) && (is_bool te2.typ)))
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None)},cd2)
-        |(te1,te2) when (op=Equals || op=Notequals)
+        |(_,_) when (op=Equals || op=Notequals)
             -> raise (Error "typage: egalité sur des nons entiers ou booléens")
-        |(te1,te2) when (op=And) && (inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None)) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) && (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
-        |(te1,te2) when (op=Or) && (inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None)) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) || (value te2.typ) in ({expr=Tebool(x);typ=put x (Tbool(None)) },cd2)
-        |(te1,te2) when (op=And || op=Or) && ((inf te1.typ Tbool(None)) && (inf te2.typ Tbool(None)))
+        |(te1,te2) when (op=And) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ) 
+            -> let x= (value_bool te1.typ ) && (value_bool te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+        |(te1,te2) when (op=Or) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ) 
+            -> let x= (value_bool te1.typ ) || (value_bool te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+        |(te1,te2) when (op=And || op=Or) && ((is_bool te1.typ) && (is_bool te2.typ))
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None)},cd2)
-        |(te1,te2) when (op=And || op=Or)
-            -> raise (Error "typage : opération booléene sur des non booléens")
-    |Eunreachable 
+        |_
+            -> raise (Error "typage : opération booléene sur des non booléens") 
+
+            )
+    | Eunreachable 
             -> ({expr=Teunreachable;typ=Tnoreturn},cd)
-    |Ecall(fct,l)-> 
+    | Ecall(fct,l)-> 
         let rec check liste_type liste_expr cd =match (liste_type,liste_expr) with
             |([],[])->([],cd)
-            |([],_)->raise (Error "typage : plus d'arguments qu'attendus")
-            |(_,[])->raise (Error "typage : moins d'arguments qu'attendus")
-            |(t::l1,e::l2)->let (te,cd1)=type_expr e env cd.mustuse in 
-            if (inf te.typ t) then let (ans,cd2)=check l1 l2 cd1 in (te::(ans),cd2) else raise (Error "typage : arguments du mauvais type")
+            |([],_)->raise (Error "typage : plus d'arguments qu'attendus lors de l'application")
+            |(_,[])->raise (Error "typage : moins d'arguments qu'attendus lors de l'application")
+            |(t::l1,e::l2)->let (te,cd1)=type_expr e env cd in 
+            if (inf te.typ t) then let (ans,cd2)=check l1 l2 cd1 in (te::(ans),cd2) else raise (Error "typage : arguments du mauvais type lors de l'application")
         in match fct with
-        |Fbuiltin ("divTrunc") 
-            -> let (ans,cd1)=check ([Ti64(None),Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
-        |Fbuiltin ("rem") 
-            -> let (ans,cd1)=check ([Ti64(None),Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
-        |Fbuiltin(_)
+        | Fbuiltin ("divTrunc") 
+            -> let (ans,cd1)=check ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
+        | Fbuiltin ("rem") 
+            -> let (ans,cd1)=check ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
+        | Fbuiltin(_)
             -> raise (Error "typage : fonction builtin non reconnue")
-        |Fnotbuiltin (s)
-        -> match Ntmap.find_opt x env with
+        | Fnotbuiltin (s)
+        -> match Ntmap.find_opt s env with
             |None 
             -> raise (Error "typage : appel d'une fonction non introduite")
             |Some (Tfonction (t,ltype)) 
@@ -178,50 +191,58 @@ let rec type_expr e env cd=
             -> raise (Error "typage : fonction typée comme une variable") 
     
 
-let cd_expr_to_stmt cd1 cd2={mustuse=cd1;mustassign=cd2.mustassign;in_defer=cd2.in_defer;t_return=cd2.t_return}
-let rec  type_stmt_liste s_liste env cd =match s_liste with
+let cd_expr_to_stmt (cd1:condition_sur_expr) (cd2:condition_sur_stmt) : condition_sur_stmt={mustuse=cd1;mustassign=cd2.mustassign;in_defer=cd2.in_defer;t_return=cd2.t_return}
+let rec  type_stmt_liste (s_liste : stmt list) (env:env) (cd:condition_sur_stmt) : (typ*(stmt_type list)*env*condition_sur_stmt) =match s_liste with
     |[]->(Tvoid,[],env,cd)
-    |s::[]->let (ts,env1,cd1)=type_smt s env cd in (ts.typ,[ts],cd1,env1)
-    |s::l ->let (ts,env1,cd1)=type_smt s env cd in 
+    |s::[]->let (ts,env1,cd1)=type_stmt s env cd in (ts.typ,[ts],env1,cd1)
+    |s::l ->let (ts,env1,cd1)=type_stmt s env cd in 
     if ts.typ=Tvoid then let (t,ans,env2,cd2)=type_stmt_liste l env1 cd1 in (t,ts::ans,env2,cd2)
     else raise (Error "typage : bloc contenant un non-void avant la fin")
 
-and type_stmt s env cd = match s with
+and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condition_sur_stmt) = match s with
     |Sif (e,the,els) -> 
         let (te,mustuse1)=type_expr e env cd.mustuse in 
         let (t1,tthe,_,cd2)=type_stmt_liste the env (cd_expr_to_stmt mustuse1 cd) in
         let (t2,tels,_,cd3)=type_stmt_liste els env cd2 in
+        (
         match te.typ with
             |Tbool(_) when (inf t1 Tvoid)&&(inf t2 Tvoid)
                 ->({stmt=Tsif(te,tthe,tels);typ=union t1 t2},env,cd3)      
             |Tbool(_)
                 -> raise (Error "typage : if e then b1 else b2 mais ils ne sont pas tout deux void")
             |_  -> raise (Error "typage : if e ... mais e n'est pas booléen")
+        )
     |Swhile(e,b) -> 
         let (te,mustuse1)=type_expr e env cd.mustuse in
         let (t1,tb,_,cd2)=type_stmt_liste b env (cd_expr_to_stmt mustuse1 cd) in
+        (
         match te.typ with
             |Tbool(_) when t1=Tvoid
                 ->({stmt = Tswhile(te,tb);typ=Tvoid},env,cd2)
             |Tbool(_) 
                 -> raise (Error "typage : while qui n'est pas de type void")
             |_  -> raise (Error "typage : while e ... mais e n'est pas booléen")
+        )
     |Sassign(Unnamed,e) -> 
         let (te,mustuse1)=type_expr e env cd.mustuse in
-        ({stmt=Tsassign(Unnamed,te),typ=Tvoid},env,cd_expr_to_stmt mustuse1 cd )
+        ({stmt=Tsassign(Unnamed,te);typ=Tvoid},env,cd_expr_to_stmt mustuse1 cd )
     |Sassign(Named(x),e) ->
+        (
         match Ntmap.find_opt x env with
             | None 
                 -> raise (Error "typage : assignée avant d'être définie")
             | Some(Type(t)) 
-                -> match Ntmap.find_opt x cd.mustassign with
+                -> (
+                match Ntmap.find_opt x cd.mustassign with
                     |None-> raise (Error "typage : variable assignée alors qu'elle est const")
                     |Some(_) -> let (te,mustuse1)=type_expr e env cd.mustuse in
                     if inf te.typ t then
-                         ({stmt=Tsassign(Named(x),te),typ=Tvoid},env,{mustuse=mustuse1;mustassign=Ntmap.add x false cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
+                         ({stmt=Tsassign(Named(x),te);typ=Tvoid},env,{mustuse=mustuse1;mustassign=Ntmap.add x false cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
                     else raise (Error "typage : type assigné non cohérent avec la définition préalable")
+                    )
             | Some(Tfonction(_))
                 -> raise (Error "typage : assigne une variable typée comme une fonction ")
+        )
     |Sbreak->if cd.in_defer then
                 raise(Error "typage : break dans un defer")
         else
@@ -234,25 +255,28 @@ and type_stmt s env cd = match s with
                 raise(Error "typage : return dans un defer")
         else
             if cd.t_return=Tvoid then
-                ({stmt=Tsexit;typ=noreturn},env,cd)
+                ({stmt=Tsexit;typ=Tnoreturn},env,cd)
             else
                 raise (Error "typage : un return (exit) dans une instruction de type non Void ")
     |Sreturn (e) -> if cd.in_defer then
                 raise(Error "typage : return e dans un defer")
         else
         let (te,mustuse1)=type_expr e env cd.mustuse in
+        (
         match te.typ with 
             |Tnoreturn
                 -> raise (Error "typage : on return une expression typée noreturn")
             |t when inf t cd.t_return
                 -> ({stmt=Tsreturn(te);typ=Tnoreturn},env,cd_expr_to_stmt mustuse1 cd)
-            |t
+            |_
                 -> raise (Error "typage : on return e avec e de type non inferieur au type de sortie de l'instruction")
+        )
     |Sdefine(var_ou_cst,x,st,e)->
-        match Ntmap.find_opt x env with 
+        (match Ntmap.find_opt x env with 
             |Some(_)
                 ->raise (Error "typage : definition d'une variable deja utilisée")
-            |None -> let t= match st with
+            |None -> let t= (
+                match st with
                 |"void"->Tvoid
                 |"bool"->Tbool(None)
                 |"i64"->Ti64(None)
@@ -260,36 +284,44 @@ and type_stmt s env cd = match s with
                 |"noreturn"->Tnoreturn 
                 |"int"->raise (Error "typage : type int non autorisé pour definir une variable")
                 |_->raise (Error "typage : le type de la variable définie n'estpas reconnue")
-            in match e with
-                |Evar("undefined")->
-                    if var_ou_cst = Avar then
-                            ({stmt=Tsdefine(var_ou_cst,x,st,{expr=Tevar("undefined");typ=Tnoreturn});typ=Tvoid},Ntmap.add x Type(t) env,{mustuse=Ntmap.add x true cd.mustuse;mustassign=Ntmap.add x true cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
-                    else
-                            ({stmt=Tsdefine(var_ou_cst,x,st,{expr=Tevar("undefined");typ=Tnoreturn});typ=Tvoid},Ntmap.add x Type(t) env,{mustuse=Ntmap.add x true cd.mustuse;mustassign=cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
-                |e->let (te,mustuse1) = type_expr e env cd.mustuse in 
-                    if (inf te.typ t) && (te<>Tnoreturn) then
-                        (if var_ou_cst =Avar then
-                            ({stmt=Tsdefine(var_ou_cst,x,st,te);typ=Tvoid},Ntmap.add x Type(t) env,{mustuse=Ntmap.add x true cd.mustuse1;mustassign=Ntmap.add x true cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
+                ) 
+                in (
+                    match e with
+                    |Evar(Named "undefined")->
+                        if var_ou_cst = Avar then
+                                ({stmt=Tsdefine(var_ou_cst,x,st,{expr=Tevar(Named "undefined");typ=Tnoreturn});typ=Tvoid},Ntmap.add x (Type(t)) env,{mustuse=Ntmap.add x true cd.mustuse;mustassign=Ntmap.add x true cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
                         else
-                            ({stmt=Tsdefine(var_ou_cst,x,st,te);typ=Tvoid},Ntmap.add x Type(t) env,{mustuse=Ntmap.add x true cd.mustuse1;mustassign=cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return}))
-                    else 
-                        if te=Tnoreturn then
-                            raise (Error "typage : definition d'une variable et assign d'une expression noreturn")
-                        else
-                            raise (Error "typage : definition d'une variable et assign d'une expression de type incompatible avec le type annoncé")
+                                ({stmt=Tsdefine(var_ou_cst,x,st,{expr=Tevar(Named "undefined");typ=Tnoreturn});typ=Tvoid},Ntmap.add x (Type(t)) env,{mustuse=Ntmap.add x true cd.mustuse;mustassign=cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
+                    |e->let (te,mustuse1) = type_expr e env cd.mustuse in 
+                        if (inf te.typ t) && (te.typ<>Tnoreturn) then
+                            (if var_ou_cst =Avar then
+                                ({stmt=Tsdefine(var_ou_cst,x,st,te);typ=Tvoid},Ntmap.add x (Type(t)) env,{mustuse=Ntmap.add x true mustuse1;mustassign=Ntmap.add x true cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return})
+                            else
+                                ({stmt=Tsdefine(var_ou_cst,x,st,te);typ=Tvoid},Ntmap.add x (Type(t)) env,{mustuse=Ntmap.add x true mustuse1;mustassign=cd.mustassign;in_defer=cd.in_defer;t_return=cd.t_return}))
+                        else 
+                            if te.typ=Tnoreturn then
+                                raise (Error "typage : definition d'une variable et assign d'une expression noreturn")
+                            else
+                                raise (Error "typage : definition d'une variable et assign d'une expression de type incompatible avec le type annoncé")
+                    )
+        )
     |Sexpr(e)-> let (te,mustuse1)= type_expr e env cd.mustuse in
+        (
         match te.typ with
             |Tvoid
-                ->({stmt=Tsexpr(te),typ=Tvoid},env,cd_expr_to_stmt mustuse1 cd)
+                ->({stmt=Tsexpr(te);typ=Tvoid},env,cd_expr_to_stmt mustuse1 cd)
             |_
                 -> raise (Error "typage : stmt=e mais e n'est pas de type void")
+        )
     |Sdefer(l) -> let x=cd.in_defer in
         let (t,ans,env1,cd1)=type_stmt_liste l env {mustuse=cd.mustuse;mustassign=cd.mustassign;in_defer=true;t_return=cd.t_return}
         in if inf t Tvoid then
             ({stmt=Tsdefer(ans);typ=t},env1,{mustuse=cd1.mustuse;mustassign=cd1.mustassign;in_defer=x;t_return=cd.t_return})
         else
             raise (Error "typage : defer d'un type non inderieur au void")
-    |Sprint(x,l)->let rec parcours x l env cd = match l with
+    |Sprint(x,l)->let rec parcours (x:string) (l:expr list) (env:env) (cd:condition_sur_expr) : ((expr_type list)*env*condition_sur_expr) =
+        ( 
+        match l with
 	    |[] when x=""->
                     ([],env,cd)
         |[]-> let (debut,fin)=String.cut_first 1 x in 
@@ -297,29 +329,30 @@ and type_stmt s env cd = match s with
 	                raise (Error "typage : std.debug.print mais il y a des { et } alors que les variables ont deja ete utilisiées")
             else
                     parcours fin l env cd
-        |e::q when x=""
+        |_ when x=""
                     ->raise (Error "typage : std.debug.print mais il y a plus de variables que de {}")
         |e::q->let (debut,fin)=String.cut_first 1 x in 
-        if debut="{" then
-            if fin="" then 
-                    raise (Error "typage : { commencé en dernier caractere ")
-            else let (debut1,fin1)=String.cut_first 1 fin in 
-                if debut1 = "}" then
-                    let (te,mustuse1) = type_expr e env cd in
-                    let (ans,env1,cd1)=parcours fin1 q env (cd_expr_to_stmt mustuse1 cd) in
-                    (te::ans,env1,cd1)
-                else 
-                    raise (Error "typage : std.debug.print mais { n'est pas fermée et suivie d'autre chose")
-        else
-            parcours(fin,l,env,cd)
-        in let (ans,env1,cd1)=parcours x l env cd in ({stmt=Tsprint(x,ans);typ=Tvoid},env,cd1)
+            if debut="{" then
+                if fin="" then 
+                        raise (Error "typage : { commencé en dernier caractere ")
+                else let (debut1,fin1)=String.cut_first 1 fin in 
+                    if debut1 = "}" then
+                        let (te,cde) = type_expr e env cd in
+                        let (ans,env1,cd1)=parcours fin1 q env cde in
+                        (te::ans,env1,cd1)
+                    else 
+                        raise (Error "typage : std.debug.print mais { n'est pas fermée et suivie d'autre chose")
+            else
+                parcours fin l env cd
+        )
+        in let (ans,_,cd1)=parcours x l env cd.mustuse in ({stmt=Tsprint(x,ans);typ=Tvoid},env,cd_expr_to_stmt cd1 cd)
 
-let str_to_typ st =match st with 
+let str_to_typ (st:string) : typ =match st with 
     |"void"->Tvoid |"noreturn"->Tnoreturn |"bool"->Tbool(None) |"u64"->Tu64(None) |"i64"->Ti64(None) 
     |"int"->raise (Error "typage : le type int n'est pas autorisé")
     |_ ->raise (Error "typage : le type n'est pas reconnu")
 
-let type_def d env=let(pu,n,st,para,b)=(d.public,d.name,d.type_name,d.formals,d.body) in 
+let type_def (d:def) (env:env) : def_type=let(pu,n,st,para,b)=(d.public,d.name,d.type_name,d.formals,d.body) in 
     let t=str_to_typ st in
     let rec add_to_env_and_cd para env cd=match para with
         |[] -> (env,cd)
@@ -330,16 +363,16 @@ let type_def d env=let(pu,n,st,para,b)=(d.public,d.name,d.type_name,d.formals,d.
                 |Some(_) -> raise (Error "typage : le nom de variable introduit dans les parametres de la fonction n'est pas frais")
                 |None->
                     let tx=str_to_typ st in
-                    add_to_env_and_cd l (Ntmap.add x Type(tx) env) (cd_expr_to_stmt (Ntmap.add x true cd.mustuse) cd)
+                    add_to_env_and_cd l (Ntmap.add x (Type(tx)) env) (cd_expr_to_stmt (Ntmap.add x true cd.mustuse) cd)
     in let (envb,cd)=add_to_env_and_cd para env {mustuse=Ntmap.empty;mustassign=Ntmap.empty;in_defer=false;t_return=t}
-    in let (tb,ans,env1,cd1)=type_stmt_liste b envb cd in
+    in let (tb,ans,_,cd1)=type_stmt_liste b envb cd in
         if inf tb Tvoid then
-            let a_ete_used x y = not (y)
+            let a_ete_used _ y = not (y)
             in
-            let a_ete_assigned x y = not (y)
-            in if Ntmap.forall a_ete_used cd1.mustuse then
-                if Ntmap.forall a_ete_assigned cd1.mustassign then
-                    {public=pu;name=n;type_name=st;formals=para;typed_body=ans}
+            let a_ete_assigned _ y = not (y)
+            in if Ntmap.for_all a_ete_used cd1.mustuse then
+                if Ntmap.for_all a_ete_assigned cd1.mustassign then
+                    {tpublic=pu;tname=n;ttype_name=st;tformals=para;ttyped_body=ans}
                 else
                     raise(Error "typage : une variable var x n'a pas ete assignée")
             else
@@ -348,7 +381,7 @@ let type_def d env=let(pu,n,st,para,b)=(d.public,d.name,d.type_name,d.formals,d.
             raise (Error "typage : le type du bloc suivant un fundef n'est ni void ni noreturn")
 
 
-let type_programme p=
+let type_programme (p:program) : program_type=
     let rec init_env p env=match p with
         |[]->env
         |d::l -> let (n,st,para)=(d.name,d.type_name,d.formals) in 
@@ -360,8 +393,8 @@ let type_programme p=
                     let rec param_to_typ_list para=match para with
                         |[]->[]
                         |(_,st)::q-> (str_to_typ st)::(param_to_typ_list q)
-                    in let ltyp=param_to_list para in
-                    init_env l (Ntmap.add n Tfonction(t,ltyp) env)
+                    in let ltyp=param_to_typ_list para in
+                    init_env l (Ntmap.add n (Tfonction(t,ltyp)) env)
     in let env= init_env p Ntmap.empty in 
     let rec type_un_par_un_def p=match p with
         |[]->[]
