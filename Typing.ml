@@ -390,7 +390,10 @@ let type_def (d:def) (env:env) : def_type=let(pu,n,st,para,b)=(d.public,d.name,d
 let type_programme (p:program) : program_type=
     let rec init_env p env=match p with
         |[]->env
-        |d::l -> let (n,st,para)=(d.name,d.type_name,d.formals) in 
+        |d::l -> let (pu,n,st,para)=(d.public,d.name,d.type_name,d.formals) in 
+            if n="main" && not pu then
+                        raise (Error "typage : main n'est visiblement pas publique")
+            else
             match Ntmap.find_opt n env with
                 |Some(_)
                     -> raise (Error "typage : même nom de fonction utilise dans deux fundef")
@@ -405,7 +408,10 @@ let type_programme (p:program) : program_type=
                 |[]->env
                 |h::t->ajoute t (Ntmap.add h Touche_pas env)
             in Ntmap.add "true" (Type(Tbool(Some(true)))) (Ntmap.add "false" (Type(Tbool(Some false))) (ajoute ["std";"undefined";"void";"bool";"u64";"i64";"noreturn"] Ntmap.empty))) in
-    let rec type_un_par_un_def p=match p with
-        |[]->[]
-        |d::l -> let td=type_def d env in td::(type_un_par_un_def l)
-    in type_un_par_un_def p
+    match Ntmap.find_opt "main" env with 
+    |None ->raise (Error "typage : on n'a pas defini de main") 
+    |_ ->
+        let rec type_un_par_un_def p=match p with
+            |[]->[]
+            |d::l -> let td=type_def d env in td::(type_un_par_un_def l)
+        in type_un_par_un_def p
