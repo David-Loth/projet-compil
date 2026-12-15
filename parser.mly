@@ -97,7 +97,7 @@ expr:
   |s=IDENT {Evar (Named s)}
   |UNREACHABLE {Eunreachable} 
   |NOT; e=expr {Ebinop (Equals,e,Ebool false)}
-  |SUB; e=expr {Ebinop (Sub,Econst "0",e)}
+  |SUB; e=expr {Eminus e}
   |e1=expr; b=binop; e2=expr {Ebinop (b,e1,e2)}
   |f=IDENT; OPEN_PARENTHESIS; p=args {Ecall (Fnotbuiltin f,p)}
   |f=BUILTIN; OPEN_PARENTHESIS; p=args {Ecall (Fbuiltin f,p)}

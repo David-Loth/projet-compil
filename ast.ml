@@ -16,6 +16,7 @@ type expr =
   (*Parfois ce sera sous forme hexadécimal parfois sous forme décimale, dans tout les cas il suffit de faire int_of_string et ça marchera*)
   | Evar   of ident (*nom de variable*)
   | Ebinop of binop * expr * expr 
+  | Eminus of expr
   | Eunreachable
   | Ecall of funname*(expr list) (*appel à une fonction (nom de la fonction*parametres)*)
 
