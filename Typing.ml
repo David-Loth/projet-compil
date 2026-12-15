@@ -1,5 +1,5 @@
 open Ast
-type typ = Tvoid | Tnoreturn | Ti64 of (int option)| Tu64 of (int option) | Tint of (int option)| Tbool of (bool option)
+type typ = Tvoid | Tnoreturn | Ti64 of (int64 option)| Tu64 of (int64 option) | Tint of (int64 option)| Tbool of (bool option)
 
 type expr_type={expr:texpr; typ:typ;}
 and
@@ -78,7 +78,7 @@ let is_const (t1:typ) : bool =match t1 with
     |Tbool(Some _)->true
     |_->false
 
-let value (t1:typ) : int=match t1 with
+let value (t1:typ) : int64=match t1 with
     |Tint(Some x)->x
     |Tu64(Some x)->x
     |Ti64(Some x)->x
@@ -92,7 +92,7 @@ let is_bool (t1:typ) : bool=match t1 with
     |Tbool(_)->true
     |_->false
 
-let put (x:int) (t1:typ) : typ=match t1 with
+let put (x:int64) (t1:typ) : typ=match t1 with
     |Tint(_)->Tint(Some x)
     |Tu64(_)->Tu64(Some x)
     |Ti64(_)->Ti64(Some x)
@@ -102,7 +102,14 @@ let put (x:int) (t1:typ) : typ=match t1 with
 let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condition_sur_expr)=
    match e with
     | Econst s 
-            -> ({expr=Teconst(s); typ=Tint(Some (int_of_string s))},cd)
+            -> let nopt=Int64.of_string_opt s in
+            (
+            match nopt with
+                |Some n ->
+                    if n>=0L then ({expr=Teconst(s); typ=Tint(Some (n))},cd)
+                    else  ({expr=Teconst(s); typ=Ti64(Some (n))},cd)
+                |_ -> raise (Error "typage : la constante entière n'a pas pu etre lue")
+            )
     | Ebool x 
             -> ({expr=Tebool(x) ; typ= Tbool(Some x)},cd)
     | Evar id 
@@ -125,23 +132,23 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         ( 
             match (te1,te2) with
         |(te1,te2) when (op=Add) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) + (value te2.typ) in ({expr=Teconst (string_of_int x);typ=put x (union te1.typ te2.typ) },cd2)
+            -> let x= (Int64.add (value te1.typ )  (value te2.typ)) in ({expr=Teconst (Int64.to_string x);typ=put x (union te1.typ te2.typ) },cd2)
         |(te1,te2) when (op=Mult) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) * (value te2.typ) in ({expr=Teconst (string_of_int x);typ=put x (union te1.typ te2.typ) },cd2)
+            -> let x= (Int64.mul (value te1.typ ) (value te2.typ) ) in ({expr=Teconst (Int64.to_string x);typ=put x (union te1.typ te2.typ) },cd2)
         |(te1,te2) when (op=Sub) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) - (value te2.typ) in ({expr=Teconst (string_of_int x);typ=put x (union te1.typ te2.typ) },cd2)
+            -> let x= (Int64.sub (value te1.typ ) (value te2.typ) ) in ({expr=Teconst (Int64.to_string x);typ=put x (union te1.typ te2.typ) },cd2)
         |(te1,te2) when (op=Add || op=Sub || op=Mult) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=union te1.typ te2.typ },cd2)
         |(_,_) when (op=Add || op=Sub || op=Mult) 
             -> raise (Error "typage : operation binaire sur des types non tout deux entiers")
         |(te1,te2) when (op=Lt) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) < (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+            -> let x= (Int64.compare (value te1.typ ) (value te2.typ))<0 in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Lte) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) <= (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+            -> let x= (Int64.compare (value te1.typ ) (value te2.typ)) <=0 in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Gt) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) > (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+            -> let x= (Int64.compare (value te1.typ ) (value te2.typ))>0 in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Gte) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
-            -> let x= (value te1.typ ) >= (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
+            -> let x= (Int64.compare (value te1.typ ) (value te2.typ))>=0 in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Lt || op=Lte || op=Gt || op=Gte) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None) },cd2)
         |(_,_) when (op=Lt || op=Lte || op=Gt || op=Gte) 
@@ -170,11 +177,11 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
             )
     | Eminus e ->(let (t1,cd1)=type_expr e env cd in match t1.typ with
         | Ti64 _->
-            if is_const t1.typ then ({expr=Tminus t1;typ=Ti64(Some (value t1.typ))},cd1) 
+            if is_const t1.typ then ({expr=Tminus t1;typ=Ti64(Some (Int64.sub Int64.zero (value t1.typ)))},cd1) 
             else ({expr=Tminus t1;typ=Ti64(None)},cd1) 
         | Tu64 _-> raise (Error "typage: on ne peut pas faire -x avec x de type u64")
-        | Tint _-> if is_const t1.typ then ({expr=Tminus t1;typ=Tint(Some (value t1.typ))},cd1) 
-            else ({expr=Tminus t1;typ=Ti64(None)},cd1) 
+        | Tint _-> if is_const t1.typ then ({expr=Tminus t1;typ=Tint(Some ((Int64.sub Int64.zero (value t1.typ))))},cd1) 
+            else ({expr=Tminus t1;typ=Tint(None)},cd1) 
         | _ -> raise (Error "typage: soustraction sur des nons entiers"))
     | Eunreachable 
             -> ({expr=Teunreachable;typ=Tnoreturn},cd)
