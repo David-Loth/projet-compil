@@ -10,6 +10,7 @@ texpr =
   (*Parfois ce sera sous forme hexadecimal parfois sous forme decimale, dans tout les cas il suffit de faire int_of_string et ça marchera*)
   | Tevar   of ident (*nom de variable*)
   | Tebinop of binop * expr_type * expr_type 
+  | Tminus of expr_type
   | Teunreachable
   | Tecall of funname*(expr_type list) (*appel à une fonction (nom de la fonction*parametres)*)
 
@@ -167,6 +168,14 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
             -> raise (Error "typage : operation booleene sur des non booleens") 
 
             )
+    | Eminus e ->(let (t1,cd1)=type_expr e env cd in match t1.typ with
+        | Ti64 _->
+            if is_const t1.typ then ({expr=Tminus t1;typ=Ti64(Some (value t1.typ))},cd1) 
+            else ({expr=Tminus t1;typ=Ti64(None)},cd1) 
+        | Tu64 _-> raise (Error "typage: on ne peut pas faire -x avec x de type u64")
+        | Tint _-> if is_const t1.typ then ({expr=Tminus t1;typ=Tint(Some (value t1.typ))},cd1) 
+            else ({expr=Tminus t1;typ=Ti64(None)},cd1) 
+        | _ -> raise (Error "typage: soustraction sur des nons entiers"))
     | Eunreachable 
             -> ({expr=Teunreachable;typ=Tnoreturn},cd)
     | Ecall(fct,l)-> 
