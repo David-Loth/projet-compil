@@ -80,8 +80,12 @@ let () =
 
   in
   if not !parse_only then
-    let _=type_programme program in
-  exit 0
+    try
+      let _=type_programme program in
+      exit 0
+    with Typing.Error s ->
+      eprintf "Erreur typage: %s@." s;
+      exit 1
   else
     exit 0
 
