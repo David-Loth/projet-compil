@@ -93,33 +93,30 @@ set:
   
 
 expr:
-  |i=INT {Econst i}
-  |s=IDENT {Evar (Named s)}
-  |UNREACHABLE {Eunreachable} 
-  |NOT; e=expr {Ebinop (Equals,e,Ebool false)}
-  |SUB; e=expr {Eminus e}
-  |e1=expr; b=binop; e2=expr {Ebinop (b,e1,e2)}
-  |f=IDENT; OPEN_PARENTHESIS; p=args {Ecall (Fnotbuiltin f,p)}
-  |f=BUILTIN; OPEN_PARENTHESIS; p=args {Ecall (Fbuiltin f,p)}
-  |OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS {e}
+  | i=INT { Econst i }
+  | s=IDENT { Evar (Named s) }
+  | UNREACHABLE { Eunreachable }
+  | NOT; e=expr { Ebinop (Equals, e, Ebool false) }
+  | SUB; e=expr { Eminus e }
+  | e1=expr; EQUALS; e2=expr { Ebinop (Equals, e1, e2) }
+  | e1=expr; NOTEQUALS; e2=expr { Ebinop (Notequals, e1, e2) }
+  | e1=expr; LT; e2=expr { Ebinop (Lt, e1, e2) }
+  | e1=expr; LTE; e2=expr { Ebinop (Lte, e1, e2) }
+  | e1=expr; GT; e2=expr { Ebinop (Gt, e1, e2) }
+  | e1=expr; GTE; e2=expr { Ebinop (Gte, e1, e2) }
+  | e1=expr; ADD; e2=expr { Ebinop (Add, e1, e2) }
+  | e1=expr; SUB; e2=expr { Ebinop (Sub, e1, e2) }
+  | e1=expr; MULT; e2=expr { Ebinop (Mult, e1, e2) }
+  | e1=expr; AND; e2=expr { Ebinop (And, e1, e2) }
+  | e1=expr; OR; e2=expr { Ebinop (Or, e1, e2) }
+  | f=IDENT; OPEN_PARENTHESIS; p=args { Ecall (Fnotbuiltin f, p) }
+  | f=BUILTIN; OPEN_PARENTHESIS; p=args { Ecall (Fbuiltin f, p) }
+  | OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS { e }
 
 args:
   |CLOSED_PARENTHESIS {[]}
   |e=expr; CLOSED_PARENTHESIS {[e]} 
   |e=expr; COMMA; rest=args {e::rest} 
-
-%inline binop:
-  | EQUALS {Equals} 
-  | NOTEQUALS {Notequals} 
-  | LT {Lt} 
-  | LTE {Lte} 
-  | GT {Gt} 
-  | GTE {Gte} 
-  | ADD {Add} 
-  | SUB {Sub} 
-  | MULT {Mult} 
-  | AND {And} 
-  | OR {Or}
 
 
 
