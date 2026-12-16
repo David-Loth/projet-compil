@@ -84,7 +84,7 @@ let () =
       let _=type_programme program in
       exit 0
     with Typing.Error s ->
-      eprintf "Erreur typage: %s@." s;
+      eprintf "File %s, %s\n\n" !ifile s;
       exit 1
   else
     exit 0

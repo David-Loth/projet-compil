@@ -109,7 +109,7 @@ let localisation loc =
   let l = pos_start.pos_lnum in
   let c_start = pos_start.pos_cnum - pos_start.pos_bol in
 	let c_end = pos_end.pos_cnum - pos_end.pos_bol in
-	sprintf "\nline %d, characters %d-%d:\n" l c_start c_end)
+	sprintf "line %d, characters %d-%d:\n" l c_start c_end)
 
 
 let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condition_sur_expr)=
@@ -442,5 +442,5 @@ let type_programme (p:program) : program_type=
     |_ ->
         let rec type_un_par_un_def p=match p with
             |[]->[]
-            |d::l -> let td=type_def d env in td::(type_un_par_un_def l)
+            |d::l -> let td=(try type_def d env with Error s -> raise (Error ((localisation d.pos)^s))) in td::(type_un_par_un_def l)
         in type_un_par_un_def p

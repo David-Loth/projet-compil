@@ -52,9 +52,9 @@ definitions:
 
 fundef:
   |PUB; FN; name=IDENT; OPEN_PARENTHESIS; params=params; type_name=IDENT; OPEN_BRACKET; body=block 
-    {{public=true; name=name; type_name=type_name; formals=params; body=body; pos=$loc}}
+    {{public=true; name=name; type_name=type_name; formals=params; body=body; pos=$loc(params)}}
   |FN; name=IDENT; OPEN_PARENTHESIS; params=params; type_name=IDENT; OPEN_BRACKET; body=block 
-    {{public=false; name=name; type_name=type_name; formals=params; body=body; pos=$loc}}
+    {{public=false; name=name; type_name=type_name; formals=params; body=body; pos=$loc(params)}}
 
 params:
   |name=IDENT; COLON; type_name=IDENT; CLOSED_PARENTHESIS {[(Named name,type_name)]} 
