@@ -52,9 +52,9 @@ definitions:
 
 fundef:
   |PUB; FN; name=IDENT; OPEN_PARENTHESIS; params=params; type_name=IDENT; OPEN_BRACKET; body=block 
-    {{public=true; name=name; type_name=type_name; formals=params; body=body}}
+    {{public=true; name=name; type_name=type_name; formals=params; body=body; pos=$loc}}
   |FN; name=IDENT; OPEN_PARENTHESIS; params=params; type_name=IDENT; OPEN_BRACKET; body=block 
-    {{public=false; name=name; type_name=type_name; formals=params; body=body}}
+    {{public=false; name=name; type_name=type_name; formals=params; body=body; pos=$loc}}
 
 params:
   |name=IDENT; COLON; type_name=IDENT; CLOSED_PARENTHESIS {[(Named name,type_name)]} 
@@ -65,7 +65,7 @@ params:
 
 block:
   |CLOSED_BRACKET {[]}
-  |st=stmt; rest=block {st::rest}
+  |st=stmt; rest=block {(st,$loc(st))::rest}
   |OPEN_BRACKET; b=block; rest=block {b@rest}
 
 stmt:
@@ -75,12 +75,12 @@ stmt:
   |VAR; s=IDENT; COLON; t=IDENT; ASSIGN; e=expr; END_LINE {Sdefine (Avar, s, t, e)}
   |CONST; s=IDENT; COLON; t=IDENT; ASSIGN; e=expr; END_LINE {Sdefine (Aconst, s, t, e)}
   |IF; OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS; OPEN_BRACKET; b=block {Sif (e, b, [])}
-  |IF; OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS; OPEN_BRACKET; b=block; ELSE; s=stmt {Sif (e, b, [s])}
+  |IF; OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS; OPEN_BRACKET; b=block; ELSE; s=stmt {Sif (e, b, [(s,$loc(s))])}
   |IF; OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS; OPEN_BRACKET; b1=block; ELSE; OPEN_BRACKET; b2=block {Sif (e, b1, b2)}
   |WHILE; OPEN_PARENTHESIS; e=expr; CLOSED_PARENTHESIS; OPEN_BRACKET; b=block {Swhile (e, b)}
   |BREAK; END_LINE {Sbreak}
   |CONTINUE; END_LINE {Scontinue}
-  |DEFER; s=stmt {Sdefer [s]}
+  |DEFER; s=stmt {Sdefer [(s,$loc)]}
   |DEFER; OPEN_BRACKET; b=block {Sdefer b}
   |s=IDENT; ASSIGN; e=expr; END_LINE {Sassign (Named s, e)}
   |UNDERSCORE; ASSIGN; e=expr; END_LINE {Sassign (Unnamed, e)}

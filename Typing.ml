@@ -1,5 +1,7 @@
 open Ast
 type typ = Tvoid | Tnoreturn | Ti64 of (int64 option)| Tu64 of (int64 option) | Tint of (int64 option)| Tbool of (bool option)
+open Lexing
+open Format
 
 type expr_type={expr:texpr; typ:typ;}
 and
@@ -97,6 +99,17 @@ let put (x:int64) (t1:typ) : typ=match t1 with
     |Tu64(_)->Tu64(Some x)
     |Ti64(_)->Ti64(Some x)
     |_ ->raise (Error "typage : put, mauvaise raison")
+
+let failed = ref false
+
+let localisation loc =
+	if !failed = true then "" 
+	else (failed :=true;
+	let (pos_start,pos_end)=loc in
+  let l = pos_start.pos_lnum in
+  let c_start = pos_start.pos_cnum - pos_start.pos_bol in
+	let c_end = pos_end.pos_cnum - pos_end.pos_bol in
+	sprintf "\nline %d, characters %d-%d:\n" l c_start c_end)
 
 
 let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condition_sur_expr)=
@@ -212,10 +225,10 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
     
 
 let cd_expr_to_stmt (cd1:condition_sur_expr) (cd2:condition_sur_stmt) : condition_sur_stmt={mustuse=cd1;mustassign=cd2.mustassign;in_defer=cd2.in_defer;in_boucle=cd2.in_boucle;t_return=cd2.t_return}
-let rec  type_stmt_liste (s_liste : stmt list) (env:env) (cd:condition_sur_stmt) : (typ*(stmt_type list)*env*condition_sur_stmt) =match s_liste with
+let rec  type_stmt_liste (block : block) (env:env) (cd:condition_sur_stmt) : (typ*(stmt_type list)*env*condition_sur_stmt) =match block with
     |[]->(Tvoid,[],env,cd)
-    |s::[]->let (ts,env1,cd1)=type_stmt s env cd in (ts.typ,[ts],env1,cd1)
-    |s::l ->let (ts,env1,cd1)=type_stmt s env cd in 
+    |u::[]->let (s,loc)=u in (try (let (ts,env1,cd1)=type_stmt s env cd in (ts.typ,[ts],env1,cd1)) with Error s -> raise (Error ((localisation loc)^s)))
+    |u::l ->let (s,loc)=u in let (ts,env1,cd1)=try (type_stmt s env cd) with Error s -> raise (Error ((localisation loc)^s)) in 
     if ts.typ=Tvoid then let (t,ans,env2,cd2)=type_stmt_liste l env1 cd1 in (t,ts::ans,env2,cd2)
     else raise (Error "typage : bloc contenant un non-void avant la fin")
 

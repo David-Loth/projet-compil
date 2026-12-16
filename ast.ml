@@ -1,4 +1,4 @@
-
+open Lexing
 
 (* expressions entières *)
 
@@ -29,15 +29,17 @@ type stmt =
   | Sexit (*return ;*)
   | Sreturn of expr (*return ⟨expr⟩ ;*)
   | Sdefine of assigntype*string*string*expr (*(var | const) ⟨ident⟩ : ⟨type⟩ = ⟨expr⟩ *)
-  | Sif of expr*(stmt list)*(stmt list) (*if ( ⟨expr⟩ ) ⟨block⟩ ⟨else⟩?*)
-  | Swhile of expr*(stmt list) (*while ( ⟨expr⟩ ) ⟨block⟩*)
+  | Sif of expr*block*block (*if ( ⟨expr⟩ ) ⟨block⟩ ⟨else⟩?*)
+  | Swhile of expr*block (*while ( ⟨expr⟩ ) ⟨block⟩*)
   | Sbreak (*break ;*)
   | Scontinue (*continue ;*)
-  | Sdefer of stmt list (*defer ⟨simple-stmt⟩*)
+  | Sdefer of block (*defer ⟨simple-stmt⟩*)
   | Sassign of ident*expr (*(_ | ⟨ident⟩) = ⟨expr⟩ ;*)
   | Sprint of string*(expr list) (*std . debug . print ( ⟨string⟩ , . { ⟨expr⟩⋆, } ) ;*)
 
 (* définition de procédure *)
+
+and block= (stmt*(position*position)) list
 
 type param = ident*string
 
@@ -47,7 +49,8 @@ type def = {
   name    : string;
   type_name: string;
   formals : param list; (* arguments *)
-  body    : stmt list; }
+  body    : block;
+  pos:position*position }
 
 (* programme *)
 
