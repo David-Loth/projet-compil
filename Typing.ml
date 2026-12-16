@@ -215,7 +215,7 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
             |([],_)->raise (Error (remplace_str "typage : plus d'arguments qu'attendus lors de l'application de la fonction {}" [nom]))
             |(_,[])->raise (Error (remplace_str "typage : moins d'arguments qu'attendus lors de l'application de la fonction {}" [nom]))
             |(t::l1,e::l2)->let (te,cd1)=type_expr e env cd in 
-            if (inf te.typ t) then let (ans,cd2)=check nom l1 l2 cd1 in (te::(ans),cd2) else raise (Error "typage : arguments du mauvais type lors de l'application")
+            if (inf te.typ t) then let (ans,cd2)=check nom l1 l2 cd1 in (te::(ans),cd2) else raise (Error (remplace_str "typage : argument de mauvais type, {} qui n'est pas inferieur à {} lors de l'application de la fonction {}" [typ_to_str te.typ;typ_to_str t;nom]))
         in match fct with
         | Fbuiltin ("divTrunc") 
             -> let (ans,cd1)=check "divTrunc" ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
@@ -395,8 +395,8 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
 
 let str_to_typ (st:string) : typ =match st with 
     |"void"->Tvoid |"noreturn"->Tnoreturn |"bool"->Tbool(None) |"u64"->Tu64(None) |"i64"->Ti64(None) 
-    |"int"->raise (Error "typage : le type int n'est pas autorise")
-    |_ ->raise (Error "typage : le type n'est pas reconnu")
+    |"int"->raise (Error "typage : le type int n'est pas autorise en dehors du compilateur")
+    |_ ->raise (Error (remplace_str "typage : le type {} introduit n'est pas reconnu" [st]))
 
 let type_def (d:def) (env:env) : def_type=let(pu,n,st,para,b)=(d.public,d.name,d.type_name,d.formals,d.body) in 
     let t=str_to_typ st in
@@ -406,7 +406,9 @@ let type_def (d:def) (env:env) : def_type=let(pu,n,st,para,b)=(d.public,d.name,d
             |Unnamed -> add_to_env_and_cd l env cd
             |Named(x) ->
                 match Ntmap.find_opt x env with
-                |Some(_) -> raise (Error "typage : le nom de variable introduit dans les parametres de la fonction n'est pas frais")
+                |Some(Type(_)) -> raise (Error (remplace_str "typage : le nom de variable {} introduit dans les parametres de la fonction {} apparait a deux reprises" [x;n]))
+                |Some(Tfonction(_)) ->raise (Error (remplace_str "typage : le nom de variable {} introduit dans les parametres de la fonction {} est le nom d'une fonction definie ulterieurement" [x;n]))
+                |Some(Touche_pas) ->raise (Error (remplace_str "typage : le nom de variable {} introduit dans les parametres de la fonction {} ne peut pas etre utilisé, il appartient au compilateur" [x;n]))
                 |None->
                     let tx=str_to_typ st in
                     add_to_env_and_cd l (Ntmap.add x (Type(tx)) env) (cd_expr_to_stmt (Ntmap.add x true cd.mustuse) cd)
@@ -420,11 +422,11 @@ let type_def (d:def) (env:env) : def_type=let(pu,n,st,para,b)=(d.public,d.name,d
                 if Ntmap.for_all a_ete_assigned cd1.mustassign then
                     {tpublic=pu;tname=n;ttype_name=st;tformals=para;ttyped_body=ans}
                 else
-                    raise(Error "typage : une variable var x n'a pas ete assignee")
+                    raise(Error ( remplace_str "typage : une variable var x introduite dans par l'instruction {} n'a pas ete assignee " [n]))
             else
-                raise (Error "typage : une variable n'a jamais ete utilisee")
+                raise (Error ( remplace_str "typage : une variable introduite par l'instruction {} n'a jamais ete utilisee" [n]))
         else 
-            raise (Error "typage : le type du bloc suivant un fundef n'est pas noreturn et celui du fundef pas void")
+            raise (Error (remplace_str "typage : fn {} (...):{} = b avec b de type {} mais le type de b devrait être tb ou le type suivant le fundef devrait etre void" [n;typ_to_str t;typ_to_str tb]))
 
 
 let type_programme (p:program) : program_type=
@@ -436,7 +438,7 @@ let type_programme (p:program) : program_type=
             else
             match Ntmap.find_opt n env with
                 |Some(_)
-                    -> raise (Error "typage : même nom de fonction utilise dans deux fundef")
+                    -> raise (Error ( remplace_str "typage : même nom de fonction {} utilise dans deux fundef" [n]))
                 |None ->
                     let t=str_to_typ st in
                     let rec param_to_typ_list para=match para with
