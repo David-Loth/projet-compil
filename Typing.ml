@@ -87,7 +87,7 @@ let value (t1:typ) : int64=match t1 with
     |_ ->raise (Error "typage : value, mauvaise raison")
 let value_bool (t1:typ) : bool =match t1 with
     |Tbool(Some x)->x
-        |_ ->raise (Error "typage : value_bool, mauvaise raison")
+    |_ ->raise (Error "typage : value_bool, mauvaise raison")
 
 
 let is_bool (t1:typ) : bool=match t1 with
@@ -111,6 +111,17 @@ let localisation loc =
 	let c_end = pos_end.pos_cnum - pos_end.pos_bol in
 	sprintf "line %d, characters %d-%d:\n" l c_start c_end)
 
+let rec remplace_str (s:string) (l:string list) : string =match l with
+    |[]->s
+    |h::t ->remplace_str (String.replace_first ~sub:"{}" ~by:h s) t
+
+let typ_to_str (t:typ) : string =match t with
+    |Tvoid->"void"
+    |Tnoreturn ->"noreturn"
+    |Tint(_)->"int"
+    |Ti64(_)->"i64"
+    |Tu64(_)->"u64"
+    |Tbool(_)->"bool"
 
 let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condition_sur_expr)=
    match e with
@@ -121,7 +132,7 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
                 |Some n ->
                     if n>=0L then ({expr=Teconst(s); typ=Tint(Some (n))},cd)
                     else  ({expr=Teconst(s); typ=Ti64(Some (n))},cd)
-                |_ -> raise (Error "typage : la constante entière n'a pas pu etre lue")
+                |_ -> raise (Error (remplace_str "typage : la constante \" {} \" n'a pas pu etre lue comme un int" [s]))
             )
     | Ebool x 
             -> ({expr=Tebool(x) ; typ= Tbool(Some x)},cd)
@@ -133,13 +144,13 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         |Named x
         -> match Ntmap.find_opt x env with
             | None 
-            -> raise (Error "typage : variable non introduite")
+            -> raise (Error (remplace_str "typage : variable \" {} \" non introduite" [x]) )
             | Some(Type(t)) 
             -> ({expr=Tevar id;typ=t}, Ntmap.add x false cd)
             | Some(Tfonction(_))
-            -> raise (Error "typage : variable typee comme une fonction ") 
+            -> raise (Error (remplace_str "typage : \" {} \" est utilisée comme variable mais typee comme une fonction " [x]) )
             | Some(Touche_pas)
-            -> raise (Error "typage : on ne touche pas aux noms du compilateur")
+            -> raise (Error (remplace_str "typage : on ne touche pas aux noms du compilateur. \" {} \" n'est pas frais" [x]) )
         )
     | Ebinop(op,e1,e2)->let (te1,cd1)=type_expr e1 env cd in let (te2,cd2)= type_expr e2 env cd1 in
         ( 
@@ -153,7 +164,7 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         |(te1,te2) when (op=Add || op=Sub || op=Mult) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=union te1.typ te2.typ },cd2)
         |(_,_) when (op=Add || op=Sub || op=Mult) 
-            -> raise (Error "typage : operation binaire sur des types non tout deux entiers")
+            -> raise (Error (remplace_str "typage : e1 {} e2 mais e1 de type {} et e2 de type {} alors qu'il devraient etre entiers et compatibles" [(match op with |Add->"+" |Sub->"/" |Mult->"*" |_-> raise (Error "mauvaise raison 1"));typ_to_str te1.typ;typ_to_str te2.typ] ) )
         |(te1,te2) when (op=Lt) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
             -> let x= (Int64.compare (value te1.typ ) (value te2.typ))<0 in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Lte) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
@@ -165,7 +176,7 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         |(te1,te2) when (op=Lt || op=Lte || op=Gt || op=Gte) && ( num te1.typ te2.typ ) 
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None) },cd2)
         |(_,_) when (op=Lt || op=Lte || op=Gt || op=Gte) 
-            -> raise (Error "typage : comparaison sur des types non tout deux entiers")
+            -> raise (Error (remplace_str "typage : e1 {} e2 mais e1 de type {} et e2 de type {} alors qu'il devraient etre entiers et compatibles" [(match op with |Gt->">" |Gte->">=" |Lt->"<" |Lte->"<=" |_-> raise (Error "mauvaise raison 2"));typ_to_str te1.typ;typ_to_str te2.typ] ))
         |(te1,te2) when (op=Equals) && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ) 
             -> let x= (value te1.typ ) = (value te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Notequals)  && ( num te1.typ te2.typ ) && (is_const te1.typ) && (is_const te2.typ)
@@ -177,7 +188,7 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         |(te1,te2) when (op=Equals || op=Notequals) && ((num te1.typ te2.typ) || ((is_bool te1.typ) && (is_bool te2.typ)))
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None)},cd2)
         |(_,_) when (op=Equals || op=Notequals)
-            -> raise (Error "typage: egalite sur des nons entiers ou booleens")
+            -> raise (Error (remplace_str "typage : e1 {} e2 mais e1 de type {} et e2 de type {} alors qu'il devraient etre entiers et compatibles ou booléens" [(match op with |Equals->"==" |Notequals->"!=" |_-> raise (Error "mauvaise raison 3"));typ_to_str te1.typ;typ_to_str te2.typ] ))
         |(te1,te2) when (op=And) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ) 
             -> let x= (value_bool te1.typ ) && (value_bool te2.typ) in ({expr=Tebool(x);typ=Tbool(Some x) },cd2)
         |(te1,te2) when (op=Or) && (is_bool te1.typ) && (is_bool te2.typ) && (is_const te1.typ) && (is_const te2.typ) 
@@ -185,43 +196,43 @@ let rec type_expr (e:expr) (env:env) (cd:condition_sur_expr) : (expr_type*condit
         |(te1,te2) when (op=And || op=Or) && ((is_bool te1.typ) && (is_bool te2.typ))
             -> ({expr=Tebinop(op,te1,te2);typ=Tbool(None)},cd2)
         |_
-            -> raise (Error "typage : operation booleene sur des non booleens") 
+            -> raise (Error (remplace_str "typage : e1 {} e2 mais e1 de type {} et e2 de type {} alors qu'ils devraient etre booléens" [(match op with |And->"and" |Or->"or" |_-> raise (Error "mauvaise raison 4")); (typ_to_str te1.typ) ; (typ_to_str te2.typ)] )) 
 
             )
     | Eminus e ->(let (t1,cd1)=type_expr e env cd in match t1.typ with
         | Ti64 _->
             if is_const t1.typ then ({expr=Tminus t1;typ=Ti64(Some (Int64.sub Int64.zero (value t1.typ)))},cd1) 
             else ({expr=Tminus t1;typ=Ti64(None)},cd1) 
-        | Tu64 _-> raise (Error "typage: on ne peut pas faire -x avec x de type u64")
+        | Tu64 _-> raise (Error "typage: -e avec e de type u64 mais les u64 ne sont pas signés, cette operation est illicite")
         | Tint _-> if is_const t1.typ then ({expr=Tminus t1;typ=Tint(Some ((Int64.sub Int64.zero (value t1.typ))))},cd1) 
             else ({expr=Tminus t1;typ=Tint(None)},cd1) 
-        | _ -> raise (Error "typage: soustraction sur des nons entiers"))
+        | _ -> raise (Error ( remplace_str "typage: -e avec e de type {} alors qu'il devrait etre int ou i64" [typ_to_str t1.typ])))
     | Eunreachable 
             -> ({expr=Teunreachable;typ=Tnoreturn},cd)
     | Ecall(fct,l)-> 
-        let rec check liste_type liste_expr cd =match (liste_type,liste_expr) with
+        let rec check nom liste_type liste_expr cd =match (liste_type,liste_expr) with
             |([],[])->([],cd)
-            |([],_)->raise (Error "typage : plus d'arguments qu'attendus lors de l'application")
-            |(_,[])->raise (Error "typage : moins d'arguments qu'attendus lors de l'application")
+            |([],_)->raise (Error (remplace_str "typage : plus d'arguments qu'attendus lors de l'application de la fonction {}" [nom]))
+            |(_,[])->raise (Error (remplace_str "typage : moins d'arguments qu'attendus lors de l'application de la fonction {}" [nom]))
             |(t::l1,e::l2)->let (te,cd1)=type_expr e env cd in 
-            if (inf te.typ t) then let (ans,cd2)=check l1 l2 cd1 in (te::(ans),cd2) else raise (Error "typage : arguments du mauvais type lors de l'application")
+            if (inf te.typ t) then let (ans,cd2)=check nom l1 l2 cd1 in (te::(ans),cd2) else raise (Error "typage : arguments du mauvais type lors de l'application")
         in match fct with
         | Fbuiltin ("divTrunc") 
-            -> let (ans,cd1)=check ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
+            -> let (ans,cd1)=check "divTrunc" ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
         | Fbuiltin ("rem") 
-            -> let (ans,cd1)=check ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
-        | Fbuiltin(_)
-            -> raise (Error "typage : fonction builtin non reconnue")
+            -> let (ans,cd1)=check "rem" ([Ti64(None);Ti64(None)]) l cd in ({expr=Tecall(fct,ans);typ= Ti64(None)},cd1)
+        | Fbuiltin(s)
+            -> raise (Error (remplace_str "typage : la fonction builtin {} n'a pas ete reconnue" [s]))
         | Fnotbuiltin (s)
         -> match Ntmap.find_opt s env with
             |None 
-            -> raise (Error "typage : appel d'une fonction non introduite")
+            -> raise (Error ( remplace_str "typage : appel d'une fonction {} non introduite" [s]))
             |Some (Tfonction (t,ltype)) 
-            -> let (ans,cd1)=check ltype l cd in ({expr=Tecall(fct,ans);typ= t},cd1)
+            -> let (ans,cd1)=check s ltype l cd in ({expr=Tecall(fct,ans);typ= t},cd1)
             | Some(Type(_))
-            -> raise (Error "typage : fonction typee comme une variable")
+            -> raise (Error ( remplace_str "typage : fonction {} typee comme une variable" [s]))
             | Some(Touche_pas)
-            -> raise (Error "typage : on ne touche pas aux noms du compilateur 2")
+            -> raise (Error ( remplace_str "typage : appel de la fonction {} mais ce nom est reservé au compilateur et n'est pas une fonction" [s]))
     
 
 let cd_expr_to_stmt (cd1:condition_sur_expr) (cd2:condition_sur_stmt) : condition_sur_stmt={mustuse=cd1;mustassign=cd2.mustassign;in_defer=cd2.in_defer;in_boucle=cd2.in_boucle;t_return=cd2.t_return}
@@ -242,8 +253,8 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
             |Tbool(_) when (inf t1 Tvoid)&&(inf t2 Tvoid)
                 ->({stmt=Tsif(te,tthe,tels);typ=union t1 t2},env,cd3)      
             |Tbool(_)
-                -> raise (Error "typage : if e then b1 else b2 mais ils ne sont pas tout deux void")
-            |_  -> raise (Error "typage : if e ... mais e n'est pas booleen")
+                -> raise (Error (remplace_str "typage : if e then b1 else b2 mais b1 est de type {} et b2 de type {} alors qu'ils devraient etre tout deux de type void ou noreturn " [typ_to_str t1;typ_to_str t2]))
+            |_  -> raise (Error (remplace_str "typage : if e then ... e est de type {} mais devrait etre booléen" [typ_to_str te.typ]))
         )
     |Swhile(e,b) -> let x=cd.in_boucle in
         let (te,mustuse1)=type_expr e env cd.mustuse in
@@ -255,8 +266,8 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
             |Tbool(_) when inf t1 Tvoid
                 ->({stmt = Tswhile(te,tb);typ=Tvoid},env,cd3)
             |Tbool(_) 
-                -> raise (Error "typage : while qui n'est pas de type inferieur a void")
-            |_  -> raise (Error "typage : while e ... mais e n'est pas booleen")
+                -> raise (Error (remplace_str "typage : while e do b, b est de type {} alors qu'il devrait etre void ou noreturn" [typ_to_str t1]))
+            |_  -> raise (Error (remplace_str "typage : while e ... , e est de type {} mais devrait etre booléen" [typ_to_str te.typ]))
         )
     |Sassign(Unnamed,e) -> 
         let (te,mustuse1)=type_expr e env cd.mustuse in
@@ -292,7 +303,7 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
             if cd.t_return=Tvoid then
                 ({stmt=Tsexit;typ=Tnoreturn},env,cd)
             else
-                raise (Error "typage : un return (exit) dans une instruction de type non Void ")
+                raise (Error (remplace_str "typage : return; dans une instruction de type de sortie {} mais ce type devrait être void pour permettre return; " [typ_to_str cd.t_return]))
     |Sreturn (e) -> if cd.in_defer then
                 raise(Error "typage : return e dans un defer")
         else
@@ -304,12 +315,12 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
             |t when inf t cd.t_return
                 -> ({stmt=Tsreturn(te);typ=Tnoreturn},env,cd_expr_to_stmt mustuse1 cd)
             |_
-                -> raise (Error "typage : on return e avec e de type non inferieur au type de sortie de l'instruction")
+                -> raise (Error (remplace_str "typage : on return e de type {} dans une instruction de type de sortie {} mais le type de e devrait devrait etre inferieur au type de sortie" [typ_to_str te.typ;typ_to_str cd.t_return]))
         )
     |Sdefine(var_ou_cst,x,st,e)->
         (match Ntmap.find_opt x env with 
             |Some(_)
-                ->raise (Error "typage : definition d'une variable deja utilisee")
+                ->raise (Error (remplace_str "typage : def {} =... mais le nom {} est deja utilisé" [x;x]))
             |None -> let t= (
                 match st with
                 |"void"->Tvoid
@@ -318,7 +329,7 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
                 |"u64"->Tu64(None)
                 |"noreturn"->Tnoreturn 
                 |"int"->raise (Error "typage : type int non autorise pour definir une variable")
-                |_->raise (Error "typage : le type de la variable definie n'estpas reconnue")
+                |_->raise (Error ( remplace_str "typage : def {}:{}= ... mais {} devrait être un nom de type parmi void bool i64 u64 noreturn" [x;st;x]))
                 ) 
                 in (
                     match e with
@@ -335,9 +346,9 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
                                 ({stmt=Tsdefine(var_ou_cst,x,st,te);typ=Tvoid},Ntmap.add x (Type(t)) env,{mustuse=Ntmap.add x true mustuse1;mustassign=cd.mustassign;in_defer=cd.in_defer;in_boucle=cd.in_boucle;t_return=cd.t_return}))
                         else 
                             if te.typ=Tnoreturn then
-                                raise (Error "typage : definition d'une variable et assign d'une expression noreturn")
+                                raise (Error ( remplace_str "typage : def {}=e mais e est de type noreturn, c'est illicite" [x]))
                             else
-                                raise (Error "typage : definition d'une variable et assign d'une expression de type incompatible avec le type annonce")
+                                raise (Error ( remplace_str "typage : def {}:{}=e mais e de type {} alors que son type doit etre inferieur au type delare de {}" [x;st;typ_to_str te.typ;x]))
                     )
         )
     |Sexpr(e)-> let (te,mustuse1)= type_expr e env cd.mustuse in
@@ -346,14 +357,14 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
             |t when inf t Tvoid
                 ->({stmt=Tsexpr(te);typ=t},env,cd_expr_to_stmt mustuse1 cd)
             |_
-                -> raise (Error "typage : stmt=e mais e n'est pas de type void")
+                -> raise (Error (remplace_str "typage : e; comme instruction mais e est de type {} alors que son type devrait etre void ou noreturn" [typ_to_str te.typ]))
         )
     |Sdefer(l) -> let x=cd.in_defer in let y=cd.in_boucle in
         let (t,ans,env1,cd1)=type_stmt_liste l env {mustuse=cd.mustuse;mustassign=cd.mustassign;in_defer=true;in_boucle=false;t_return=cd.t_return}
         in if inf t Tvoid then
-            ({stmt=Tsdefer(ans);typ=t},env1,{mustuse=cd1.mustuse;mustassign=cd1.mustassign;in_defer=x;in_boucle=y;t_return=cd.t_return})
+            ({stmt=Tsdefer(ans);typ=Tvoid},env1,{mustuse=cd1.mustuse;mustassign=cd1.mustassign;in_defer=x;in_boucle=y;t_return=cd.t_return})
         else
-            raise (Error "typage : defer d'un type non inderieur au void")
+            raise (Error ( remplace_str "typage : defer b mais b est de type {} alors qu'il devrait être de type void ou noreturn" [typ_to_str t]))
     |Sprint(x,l)->let rec parcours (x:string) (l:expr list) (env:env) (cd:condition_sur_expr) : ((expr_type list)*env*condition_sur_expr) =
         ( 
         match l with
@@ -369,14 +380,14 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) : (stmt_type*env*condit
         |e::q->let (debut,fin)=String.cut_first 1 x in 
             if debut="{" then
                 if fin="" then 
-                        raise (Error "typage : { commence en dernier caractere ")
+                        raise (Error "typage : std.debut.print s b mais { commence en dernier caractere de s ")
                 else let (debut1,fin1)=String.cut_first 1 fin in 
                     if debut1 = "}" then
                         let (te,cde) = type_expr e env cd in
                         let (ans,env1,cd1)=parcours fin1 q env cde in
                         (te::ans,env1,cd1)
                     else 
-                        raise (Error "typage : std.debug.print mais { n'est pas fermee et suivie d'autre chose")
+                        raise (Error (remplace_str"typage : std.debug.print mais il y a \"{{}\" alors que tout { doit etre fermé immediatement par un }" [debut1]))
             else
                 parcours fin l env cd
         )
