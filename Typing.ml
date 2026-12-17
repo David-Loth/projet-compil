@@ -460,7 +460,7 @@ let type_programme (p:program) : program_type=
     in let env= init_env p (let rec ajoute l env =match l with
                 |[]->env
                 |h::t->ajoute t (Ntmap.add h Touche_pas env)
-            in Ntmap.add "true" (Type(Tbool(Some(true)))) (Ntmap.add "false" (Type(Tbool(Some false))) (ajoute ["std";"undefined";"void";"bool";"u64";"i64";"noreturn"] Ntmap.empty))) in
+            in  (ajoute ["std";"undefined";"void";"bool";"u64";"i64";"noreturn";"true";"false"] Ntmap.empty)) in
     match Ntmap.find_opt "main" env with 
     |None ->raise (Error "typage : on n'a pas defini de main") 
     |_ ->

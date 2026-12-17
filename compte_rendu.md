@@ -24,6 +24,8 @@ Pour ce qui est du parser il est probable que j'ai pris quelques détours mais j
 
 Finalement le main est plus ou moins un copié/collé du main du tp miniturtle. J'ai honnêtement eu un peu de mal à tout connecter/compiler/tester, sans doute car j'ai fait assez peu d'ocaml et donc une compréhension assez vague du fonctionnement des dépendances entre fichiers sur ocaml.
 
+A des fins de simplifications pour le typage, true et false sont des mots clés, et le test typing/bad/const3 echoue donc a la syntaxe.
+
 ## Typage: rédigé par Ari Afriat
 
 On commence par définir un typ comme étant soit void noreturn i64 u64 bool int en précisant pour u64,i64,int et bool qu'ils sont des constructeurs de int64 option ou bool option pour permettre de donner la valeur si c'est une constante et None sinon.
@@ -43,7 +45,7 @@ On remarque aussi que des conditions se passent sur les expressions et sur les i
 		4- être dans une boucle (et alors droit au break, continue) 
 		5- on est toujours dans une procedure dont le type de sortie a été specifié, et on doit verifier qu'un return est toujour coherent.
 
-Pour representer ces conditions, on definit un type condition comme un map dont les valeurs sont booléenes. une condition sur expression est alors une condition, avec true sur la clé x si la variable x doit encore etre utilisée, et false si c'est déjà fait. Pour les conditions sur stmt, on a {mustuse:condition (pareil que pour les expr); mustassign: (pareil, mais pour les variables mutables a assigner); in_defer: bool; in_boucle:bool; t_return : typ}
+Pour representer ces conditions, on definit un type condition comme un map dont les valeurs sont booléenes. une condition sur expression est un (bool*loc) Ntmap.t, avec true sur la clé x si la variable x doit encore etre utilisée, et false si c'est déjà fait. De plus, on indique la localisation lors de la definition, afin de pouvoir l'afficher en cas d'erreur si cette variable n'est pas utilisée ou mutée. Pour les conditions sur stmt, on a {mustuse:condition_sur_expr (pareil que pour les expr); mustassign: condition (pareil, mais pour les variables mutables a assigner, et sans localisation); in_defer: bool; in_boucle:bool; t_return : typ}
 On se passera alors ces conditions et cet environnement a chaque appel. remarquons aussi que pour verifier si x est mutable, il faut verifier si x est dans les cles de mustassign.
 
 On type en premier lieu les expressions, en leur donnant e, un env et une condition sur expr. on renvoie alors une expr_typée, et une condition sur expr actualisée.
@@ -61,10 +63,11 @@ Si on define une variable, alors on verifie si le nom est frais, on lis le strin
 Si on est dans un defer, on fait in_defer=true dans le bloc, avant de revenir a la valeur anterieure
 
 Enfin pour typer un programme, on lis toutes les procédures une fois pour initialiser env, apres avoir rajouté "std","false","true","void","bool","int","i64","u64","noreturn","undefined" . ce apres quoi on type chaque procedure l'une apres l'autre, en commencant par lire les variables d'entree, en les rajoutant dans env et dans mustuse le temps du cors de la procedure, et en typant ce corps en initialisant cd={mustuse;mustassign=empty,in_def=false;in_boucle=false;treturn=type de sortie annoncé} . ce apres quoi on verifie grace a Ntmap.for_all que toutes les valeurs dans mustuse et mustassign valent false.
-
+Un test typing/bad/u64-ajoute a ete cree pour verifier qu'une expression u64 evaluee partiellement n'est pas negative
 
 Historique: 
 	Vendredi 11 decembre : comprehension du sujet
 	Samedi soir, dimanche : typage des expressions, debut du typage des stmt
 	lundi soir: typage des stmt, et compilation, correction des petites erreurs. tests -2
 	mardi: finalisation des tests. cas par cas. pour la plupart, des menus erreurs, notament break dans defer, en dehors de while, main doit etre public, false est dans l'espace des noms, u64 ne peut pas etre minused. de plus, je travaillais sur des ints, passage a des int64.
+	jeudi: afficher la localisation dans les erreurs de non utilisation.
