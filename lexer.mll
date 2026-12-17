@@ -33,6 +33,8 @@ rule token = parse
   | "unreachable" { UNREACHABLE }
   | "var" { VAR }
   | "while" { WHILE }
+  | "false" {FALSE}
+  | "true" {TRUE}
   | "-"? "0x" ['0'-'9' 'a'-'f' 'A'-'F'] ['0'-'9' 'a'-'f' 'A'-'F' '_']* as i { INT (parse_int i) }
   | "-"? ['0'-'9'] ['0'-'9' '_']* as i { INT (parse_int i) }
   | "\"" { STRING (raw_string lexbuf) }

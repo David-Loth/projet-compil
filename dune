@@ -5,4 +5,7 @@
  (flags --explain --dump)
  (infer true))
 (executable
- (name main))
+ (name zigzag)
+ (promote
+  (until-clean)
+  (into ./)))
