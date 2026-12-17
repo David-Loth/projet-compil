@@ -401,6 +401,7 @@ and type_stmt (s:stmt) (env:env) (cd:condition_sur_stmt) (loc:position*position)
         )
         in let (ans,_,cd1)=parcours x l env cd.mustuse in ({stmt=Tsprint(x,ans);typ=Tvoid},env,cd_expr_to_stmt cd1 cd)
 
+
 let str_to_typ (st:string) : typ =match st with 
     |"void"->Tvoid |"noreturn"->Tnoreturn |"bool"->Tbool(None) |"u64"->Tu64(None) |"i64"->Ti64(None) 
     |"int"->raise (Error "typage : le type int n'est pas autorise en dehors du compilateur")
